@@ -72,9 +72,10 @@ export const submitListing = async (
 
   // The seller's asking price, pricing tier, and any dispute evidence are
   // only a proposal here -- the edge function independently re-fetches
-  // the ATTOM/LightBox value, re-verifies every uploaded document against
+  // the Zillow/LightBox value (never trusting anything cached client-side,
+  // including zillapiRecord/lightboxAssessment below, which exist purely
+  // for on-screen display), re-verifies every uploaded document against
   // Supabase Storage, and validates the price before writing anything.
-  // Nothing this client sends is trusted on its own.
   const data = await invokePropertyData<{ id: string }>({
     action: 'submit',
     assetClass,
@@ -91,8 +92,6 @@ export const submitListing = async (
     pricingTier: payload.pricingTier,
     latitude: payload.latitude,
     longitude: payload.longitude,
-    attomMatched: payload.attomMatched,
-    attomProperty: payload.attomProperty,
     valuationDisputed: Boolean(payload.valuationDisputed),
     disputeEvidenceType: String(payload.disputeEvidenceType ?? ''),
     disputeDocuments: parseJsonArray(payload.disputeDocuments),
