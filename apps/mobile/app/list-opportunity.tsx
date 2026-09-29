@@ -123,7 +123,7 @@ export default function ListOpportunityScreen() {
   };
 
   // Evidence a seller submits when they disagree with the automated
-  // ATTOM/LightBox value -- reuses the same upload/verification path as
+  // Zillow/LightBox value -- reuses the same upload/verification path as
   // required proof documents (uploadProofDocument, then the edge function
   // re-checks the file actually exists in storage before trusting it).
   const addDisputeDocument = async (category: string) => {
@@ -250,20 +250,12 @@ export default function ListOpportunityScreen() {
     setAddressError('');
     try {
       const result = await getPropertyData(item.placeId, item.description, asset);
-      const property = result.property as any;
-      const rooms = property?.building?.rooms ?? {};
-      const size = property?.building?.size ?? {};
-      const summary = property?.summary ?? {};
-      const buildingSummary = property?.building?.summary ?? {};
-      const beds = Number(rooms.beds) || '';
-      const baths = Number(rooms.bathstotal ?? rooms.bathscalc) || '';
-      const livingArea = Number(size.livingsize ?? size.universalsize ?? size.bldgsize) || '';
-      const yearBuilt = Number(summary.yearbuilt ?? buildingSummary.yearbuilteffective) || '';
+      const zillapi = result.zillapi;
       const lightbox = result.lightbox;
-      const verifiedBeds = asset === 'Residential' ? beds : lightbox?.beds ?? '';
-      const verifiedBaths = asset === 'Residential' ? baths : lightbox?.baths ?? '';
-      const verifiedLivingArea = asset === 'Residential' ? livingArea : lightbox?.livingArea ?? '';
-      const verifiedYearBuilt = asset === 'Residential' ? yearBuilt : lightbox?.yearBuilt ?? '';
+      const verifiedBeds = asset === 'Residential' ? zillapi?.beds ?? '' : lightbox?.beds ?? '';
+      const verifiedBaths = asset === 'Residential' ? zillapi?.baths ?? '' : lightbox?.baths ?? '';
+      const verifiedLivingArea = asset === 'Residential' ? zillapi?.livingArea ?? '' : lightbox?.livingArea ?? '';
+      const verifiedYearBuilt = asset === 'Residential' ? zillapi?.yearBuilt ?? '' : lightbox?.yearBuilt ?? '';
 
       setDraft((current) => ({
         ...current,
@@ -278,11 +270,10 @@ export default function ListOpportunityScreen() {
         baths: String(verifiedBaths),
         livingArea: String(verifiedLivingArea),
         yearBuilt: String(verifiedYearBuilt),
-        marketValue: asset === 'Residential' ? String(result.valuation?.value ?? '') : String(lightbox?.value ?? ''),
-        avmLow: asset === 'Residential' ? String(result.valuation?.low ?? '') : '',
-        avmHigh: asset === 'Residential' ? String(result.valuation?.high ?? '') : '',
-        avmConfidence: asset === 'Residential' ? String(result.valuation?.confidence ?? '') : '',
-        attomValuation: asset === 'Residential' && result.valuation ? JSON.stringify(result.valuation) : '',
+        marketValue: asset === 'Residential' ? String(zillapi?.value ?? '') : String(lightbox?.value ?? ''),
+        avmLow: '',
+        avmHigh: '',
+        avmConfidence: '',
         // A new address means a new market value baseline -- any
         // already-chosen pricing tier/price, and any dispute in progress,
         // was based on the old one and is no longer valid.
@@ -293,8 +284,8 @@ export default function ListOpportunityScreen() {
         disputeEvidenceType: '',
         disputeDocuments: '',
         disputeNote: '',
-        attomMatched: result.attomMatched,
-        attomProperty: result.property ? JSON.stringify(result.property) : '',
+        zillapiMatched: result.zillapiMatched,
+        zillapiRecord: zillapi ? JSON.stringify(zillapi) : '',
         lightboxMatched: result.lightboxMatched,
         lightboxAssessment: lightbox ? JSON.stringify(lightbox) : '',
       }));
@@ -327,7 +318,7 @@ export default function ListOpportunityScreen() {
     marketValue > 0 && askingPrice > 0
       ? ((marketValue - askingPrice) / marketValue) * 100
       : 0;
-  const attomUnavailableMessage = 'ATTOM AVM unavailable — manual valuation required';
+  const residentialValueUnavailableMessage = 'Zillow value unavailable — manual valuation required';
 
   // VaultKey is a below-market marketplace: a listing may only be priced at
   // 5%, 10%, 15%, or 20% below VaultKey's estimated market value, or a
@@ -444,7 +435,7 @@ export default function ListOpportunityScreen() {
             marketValue: '',
             avmLow: '',
             avmHigh: '',
-            attomValuation: '',
+            zillapiRecord: '',
             pricingTier: '',
             askingPrice: '',
             proofDocuments: '',
@@ -467,9 +458,9 @@ export default function ListOpportunityScreen() {
       </View>}
       {step === 4 && <View style={styles.stack}>
         <View style={styles.lockedField}>
-          <Text style={styles.label}>{asset === 'Residential' ? 'ATTOM estimated market value' : 'LightBox property value'}</Text>
-          <Text style={styles.lockedValue}>{marketValue > 0 ? money(marketValue) : (asset === 'Residential' ? attomUnavailableMessage : 'Not available for this property')}</Text>
-          {marketValue > 0 ? <Text style={styles.hint}>Based on independent property data from ATTOM or LightBox.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>This provisional value must be supported by your uploaded documents and verified by VaultKey staff.</Text> : null}
+          <Text style={styles.label}>VaultKey Estimated Market Value</Text>
+          <Text style={styles.lockedValue}>{marketValue > 0 ? money(marketValue) : (asset === 'Residential' ? residentialValueUnavailableMessage : 'Not available for this property')}</Text>
+          {marketValue > 0 ? <Text style={styles.hint}>Based on independent property data from {asset === 'Residential' ? 'Zillow' : 'LightBox'}.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>This provisional value must be supported by your uploaded documents and verified by VaultKey staff.</Text> : null}
           {avmLow > 0 && avmHigh > 0 ? <Text style={styles.hint}>Estimated range: {money(avmLow)}–{money(avmHigh)}</Text> : null}
           {marketValue > 0 ? <Pressable onPress={toggleDispute} hitSlop={6} style={styles.disputeToggle}>
             <Text style={styles.disputeToggleText}>{draft.valuationDisputed ? '‹ Back to pricing tiers' : "Don't agree with this value?"}</Text>
@@ -558,7 +549,7 @@ export default function ListOpportunityScreen() {
         {marketValue <= 0 ? <View style={styles.stack}>
           <Field label="Asking price" value={draft.askingPrice} placeholder="$625,000" onChange={(v) => set('askingPrice', v)} />
           <View style={styles.valuation}>
-            <Text style={styles.valueBig}>{asset === 'Residential' ? attomUnavailableMessage : 'Seller-provided valuation — pending document review'}</Text>
+            <Text style={styles.valueBig}>{asset === 'Residential' ? residentialValueUnavailableMessage : 'Seller-provided valuation — pending document review'}</Text>
             <Text style={styles.hint}>{asset === 'Residential'
               ? 'VaultKey could not retrieve an independent value for this property. Your listing will be submitted for manual review instead of an automatic pricing tier.'
               : 'Enter the financial details on the next page. VaultKey calculates a provisional value, then staff verifies the numbers against your required documents before publication.'}</Text>
@@ -596,7 +587,7 @@ export default function ListOpportunityScreen() {
               </Pressable>
             </View>;
           })}
-        </> : <View style={styles.document}><Text style={styles.label}>Residential valuation</Text><Text style={styles.private}>Verified through ATTOM</Text></View>}
+        </> : <View style={styles.document}><Text style={styles.label}>Residential valuation</Text><Text style={styles.private}>Verified through Zillow</Text></View>}
       </View>}
       {step === 7 && <View style={styles.stack}>
         <Field multiline label="Deal description" value={draft.description} placeholder="Describe the opportunity, condition, strengths, risks, and value-add potential." onChange={(v) => set('description', v)} />
