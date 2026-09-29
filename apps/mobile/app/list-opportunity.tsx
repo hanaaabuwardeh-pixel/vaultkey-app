@@ -38,6 +38,28 @@ const tierOptionLabel = (tier: string) =>
   ({ '5': '5% Below', '10': '10% Below', '15': '15% Below', '20': '20% Below', custom: 'Custom — 20%+ Below' } as Record<string, string>)[tier] ??
   'Select a discount';
 
+// Maps Zillow's homeType field (confirmed present on real API responses
+// via production diagnostic logs, not assumed) to VaultKey's own
+// Residential subtype options. Only maps the cases we're confident about;
+// anything else (MANUFACTURED, LOT, MULTI_FAMILY, or an unrecognized
+// value) is left unmapped so the seller picks manually on the next step
+// rather than risk a wrong auto-selection. "Vacation / Short-Term" is
+// never auto-picked -- it describes how the seller intends to use the
+// property, not its structure, so only the seller can know that.
+const residentialSubtypeFromHomeType = (homeType: string | null | undefined): string | null => {
+  switch (String(homeType || '').toUpperCase()) {
+    case 'SINGLE_FAMILY':
+      return 'Single-Family';
+    case 'CONDO':
+    case 'TOWNHOUSE':
+    case 'APARTMENT':
+    case 'COOP':
+      return 'Condo / Townhome';
+    default:
+      return null;
+  }
+};
+
 const fields: Record<Asset, { key: string; label: string; placeholder: string }[]> = {
   Residential: [
     { key: 'beds', label: 'Bedrooms', placeholder: 'Auto-filled when available' }, { key: 'baths', label: 'Bathrooms', placeholder: 'Auto-filled when available' },
@@ -256,9 +278,15 @@ export default function ListOpportunityScreen() {
       const verifiedBaths = asset === 'Residential' ? zillapi?.baths ?? '' : lightbox?.baths ?? '';
       const verifiedLivingArea = asset === 'Residential' ? zillapi?.livingArea ?? '' : lightbox?.livingArea ?? '';
       const verifiedYearBuilt = asset === 'Residential' ? zillapi?.yearBuilt ?? '' : lightbox?.yearBuilt ?? '';
+      // Auto-suggest the residential subtype from Zillow's own
+      // classification, but only when we're confident about the mapping
+      // -- the seller still sees and can override it on the next step,
+      // it's never silently locked in.
+      const suggestedSubtype = asset === 'Residential' ? residentialSubtypeFromHomeType(zillapi?.homeType) : null;
 
       setDraft((current) => ({
         ...current,
+        type: suggestedSubtype ?? current.type,
         address: result.address.street,
         city: result.address.city,
         state: result.address.state,
