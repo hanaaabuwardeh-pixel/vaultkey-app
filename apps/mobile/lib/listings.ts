@@ -97,6 +97,7 @@ export const submitListing = async (
     disputeDocuments: parseJsonArray(payload.disputeDocuments),
     disputeNote: String(payload.disputeNote ?? ''),
     disputeClaimedValue: String(payload.disputeClaimedValue ?? ''),
+    photos: parseJsonArray(payload.photos),
     assetDetails: payload,
   });
 
