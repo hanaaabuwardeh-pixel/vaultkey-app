@@ -312,8 +312,8 @@ export default function AdminHome() {
                     ? `${item.market_value_cents == null ? '' : money(item.market_value_cents)} adjusted value · ${Number(item.discount_percent).toFixed(1)}% below · ${TIER_LABELS.staff_adjusted}`
                     : item.asset_class === 'residential'
                       ? (item.pricing_tier === 'pending_valuation' || item.market_value_cents == null
-                          ? 'Zillow value unavailable — pending manual review'
-                          : `${money(item.market_value_cents)} Zillow estimate · ${Number(item.discount_percent).toFixed(1)}% below the estimate · ${TIER_LABELS[item.pricing_tier ?? ''] ?? item.pricing_tier}`)
+                          ? 'Estimated value unavailable — pending manual review'
+                          : `${money(item.market_value_cents)} estimated value · ${Number(item.discount_percent).toFixed(1)}% below the estimate · ${TIER_LABELS[item.pricing_tier ?? ''] ?? item.pricing_tier}`)
                       : `${item.market_value_cents == null ? 'No provisional value' : money(item.market_value_cents)} · ${String(item.valuation_method ?? 'manual').replaceAll('_', ' ')} · valuation ${item.valuation_status}`}
               </p>
 
