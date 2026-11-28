@@ -346,8 +346,9 @@ export default function ListOpportunityScreen() {
           units: lightbox?.units ? String(lightbox.units) : String(current.units ?? ''),
         } : {}),
         marketValue: asset === 'Residential' ? String(zillapi?.value ?? '') : String(lightbox?.value ?? ''),
-        avmLow: '',
-        avmHigh: '',
+        valueSource: zillapi?.provider ?? '',
+        avmLow: asset === 'Residential' && zillapi?.low ? String(zillapi.low) : '',
+        avmHigh: asset === 'Residential' && zillapi?.high ? String(zillapi.high) : '',
         avmConfidence: '',
         // A new address means a new market value baseline -- any
         // already-chosen pricing tier/price, and any dispute in progress,
@@ -393,7 +394,7 @@ export default function ListOpportunityScreen() {
     marketValue > 0 && askingPrice > 0
       ? ((marketValue - askingPrice) / marketValue) * 100
       : 0;
-  const residentialValueUnavailableMessage = 'Zillow value unavailable — manual valuation required';
+  const residentialValueUnavailableMessage = 'Estimated value unavailable — manual valuation required';
 
   // VaultKey is a below-market marketplace: a listing may only be priced at
   // 5%, 10%, 15%, or 20% below VaultKey's estimated market value, or a
@@ -548,9 +549,9 @@ export default function ListOpportunityScreen() {
       </View>}
       {step === 4 && <View style={styles.stack}>
         <View style={styles.lockedField}>
-          <Text style={styles.label}>{asset === 'Residential' ? 'Estimated value (Zillow Zestimate)' : 'County assessed value (estimate)'}</Text>
+          <Text style={styles.label}>{asset === 'Residential' ? (draft.valueSource === 'Zillapi' ? 'Estimated value (Zillow Zestimate)' : 'Estimated value (nearby comparable sales)') : 'County assessed value (estimate)'}</Text>
           <Text style={styles.lockedValue}>{marketValue > 0 ? money(marketValue) : (asset === 'Residential' ? residentialValueUnavailableMessage : 'Not available for this property')}</Text>
-          {marketValue > 0 ? <Text style={styles.hint}>{asset === 'Residential' ? 'Based on independent property data from Zillow.' : 'Based on county assessor records, which often differ from the real market value.'} This is an estimate, not an appraisal.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>We could not find a county value for this property. Your documents will support the value, and your listing will be reviewed before it is published.</Text> : null}
+          {marketValue > 0 ? <Text style={styles.hint}>{asset === 'Residential' ? (draft.valueSource === 'Zillapi' ? 'Based on independent property data from Zillow.' : 'Based on recent comparable sales near this property.') : 'Based on county assessor records, which often differ from the real market value.'} This is an estimate, not an appraisal.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>We could not find a county value for this property. Your documents will support the value, and your listing will be reviewed before it is published.</Text> : null}
           {avmLow > 0 && avmHigh > 0 ? <Text style={styles.hint}>Estimated range: {money(avmLow)}–{money(avmHigh)}</Text> : null}
           {marketValue > 0 ? <Pressable onPress={toggleDispute} hitSlop={6} style={styles.disputeToggle}>
             <Text style={styles.disputeToggleText}>{draft.valuationDisputed ? '‹ Back to pricing tiers' : "Don't agree with this value?"}</Text>
@@ -673,7 +674,7 @@ export default function ListOpportunityScreen() {
               </Pressable>
             </View>;
           })}
-        </> : <View style={styles.document}><Text style={styles.label}>Residential valuation</Text><Text style={styles.private}>Estimated value from Zillow</Text></View>}
+        </> : <View style={styles.document}><Text style={styles.label}>Residential valuation</Text><Text style={styles.private}>Estimated value from comparable sales</Text></View>}
       </View>}
       {step === 7 && <View style={styles.stack}>
         <Field multiline label="Deal description" value={draft.description} placeholder="Describe the opportunity, condition, strengths, risks, and value-add potential." onChange={(v) => set('description', v)} />
