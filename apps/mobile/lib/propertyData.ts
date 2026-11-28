@@ -17,9 +17,28 @@ export type AttomValuation = {
   providerReference: string | number | null;
 };
 
+// Residential value returned by the property-data function (Zillow Zestimate,
+// looked up through Zillapi). A single estimate, not an appraisal.
+export type ZillapiValuation = {
+  provider: 'Zillapi';
+  methodology: 'zillow_zestimate';
+  value: number | null;
+  low: number | null;
+  high: number | null;
+  confidence: number | null;
+  zpid: string | null;
+  taxAssessedValue: number | null;
+  lastSoldPrice: number | null;
+  beds: number | null;
+  baths: number | null;
+  livingArea: number | null;
+  yearBuilt: number | null;
+  homeType: string | null;
+};
+
 export type LightboxAssessment = {
   provider: 'LightBox';
-  methodology: 'assessor_reported_market_value' | 'assessed_value';
+  methodology: 'assessor_reported_market_value' | 'lightbox_valuation_model' | 'assessed_value';
   value: number | null;
   assessedValue: number | null;
   taxableValue: number | null;
@@ -28,6 +47,9 @@ export type LightboxAssessment = {
   livingArea: number | null;
   yearBuilt: number | null;
   parcelId: string | null;
+  zoning: string | null;
+  propertyType: string | null;
+  landUse: string | null;
 };
 
 export type VerifiedAddress = {
@@ -72,9 +94,8 @@ export const searchAddresses = async (input: string) => {
 export const getPropertyData = async (placeId: string, description: string, assetClass: string) =>
   invokePropertyData<{
     address: VerifiedAddress;
-    attomMatched: boolean;
-    property: Record<string, unknown> | null;
-    valuation: AttomValuation | null;
+    zillapiMatched: boolean;
+    zillapi: ZillapiValuation | null;
     lightboxMatched: boolean;
     lightbox: LightboxAssessment | null;
   }>({
