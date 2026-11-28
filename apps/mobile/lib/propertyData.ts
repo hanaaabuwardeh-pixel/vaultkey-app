@@ -20,8 +20,8 @@ export type AttomValuation = {
 // Residential value returned by the property-data function (Zillow Zestimate,
 // looked up through Zillapi). A single estimate, not an appraisal.
 export type ZillapiValuation = {
-  provider: 'Zillapi';
-  methodology: 'zillow_zestimate';
+  provider: 'Zillapi' | 'RentCast';
+  methodology: 'zillow_zestimate' | 'rentcast_avm';
   value: number | null;
   low: number | null;
   high: number | null;
@@ -34,6 +34,20 @@ export type ZillapiValuation = {
   livingArea: number | null;
   yearBuilt: number | null;
   homeType: string | null;
+  // RentCast only: how many comparable sales were used, and the closest ones.
+  comparableCount?: number;
+  comparables?: Array<{
+    address: string;
+    price: number | null;
+    distance: number | null;
+    beds: number | null;
+    baths: number | null;
+    squareFootage: number | null;
+    yearBuilt: number | null;
+    correlation: number | null;
+    listingType: string | null;
+    daysOld: number | null;
+  }>;
 };
 
 export type LightboxAssessment = {
