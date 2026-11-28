@@ -37,8 +37,8 @@ export type ZillapiValuation = {
 };
 
 export type LightboxAssessment = {
-  provider: 'LightBox';
-  methodology: 'assessor_reported_market_value' | 'lightbox_valuation_model' | 'assessed_value';
+  provider: 'LightBox' | 'Realie';
+  methodology: 'assessor_reported_market_value' | 'lightbox_valuation_model' | 'assessed_value' | 'county_assessed_market_value';
   value: number | null;
   assessedValue: number | null;
   taxableValue: number | null;
@@ -50,6 +50,13 @@ export type LightboxAssessment = {
   zoning: string | null;
   propertyType: string | null;
   landUse: string | null;
+  // County records from Realie (land, commercial, multifamily). The value is
+  // the county's assessed value: a reference only, not a market value.
+  acres?: number | null;
+  buildingArea?: number | null;
+  units?: number | null;
+  modelValue?: number | null;
+  compValue?: number | null;
 };
 
 export type VerifiedAddress = {
