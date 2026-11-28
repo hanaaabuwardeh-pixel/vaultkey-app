@@ -87,7 +87,8 @@ const fields: Record<Asset, { key: string; label: string; placeholder: string }[
   ],
 };
 
-const DISPUTE_COMP_CATEGORIES = ['comp_1', 'comp_2', 'comp_3'];
+const DISPUTE_COMP_CATEGORIES = ['comp_1', 'comp_2', 'comp_3', 'comp_4'];
+const DISPUTE_OTHER_CATEGORIES = ['other_1', 'other_2', 'other_3'];
 
 export default function ListOpportunityScreen() {
   const insets = useSafeAreaInsets();
@@ -311,7 +312,7 @@ export default function ListOpportunityScreen() {
         valuationDisputed: false,
         disputeEvidenceType: '',
         disputeDocuments: '',
-        disputeNote: '',
+        disputeNote: '', disputeClaimedValue: '',
         zillapiMatched: result.zillapiMatched,
         zillapiRecord: zillapi ? JSON.stringify(zillapi) : '',
         lightboxMatched: result.lightboxMatched,
@@ -416,23 +417,38 @@ export default function ListOpportunityScreen() {
     return null;
   };
 
-  // A dispute needs either all three comparable sales, or one certified
-  // appraisal -- not a partial set of either. Matches the server's
-  // verifyDisputeEvidence exactly, so a seller never gets a false "looks
-  // complete" here that the server then rejects.
+  // A dispute needs the value the seller believes is correct plus one kind of
+  // evidence: an appraisal, four sold comparables, or at least one other
+  // supporting document. The edge function checks the same rules
+  // independently before anything is saved.
   const disputeEvidenceError = (): string | null => {
-    if (!disputeEvidenceType) return 'Choose three comparable sales or a certified appraisal.';
-    if (disputeEvidenceType === 'certified_appraisal') {
-      return disputeDocuments.some((document) => document.category === 'certified_appraisal')
-        ? null
-        : 'Upload a certified appraisal.';
+    if (!disputeEvidenceType) return 'Choose an appraisal, four sold comparables, or other documents.';
+    const claimed = Number(String(draft.disputeClaimedValue ?? '').replace(/[^0-9.]/g, ''));
+    if (!(claimed > 0)) return 'Enter the value you believe is correct.';
+    const hasDocument = (category: string) => disputeDocuments.some((document) => document.category === category);
+    if (disputeEvidenceType === 'appraisal') {
+      return hasDocument('certified_appraisal') ? null : 'Upload your appraisal.';
     }
-    if (disputeEvidenceType === 'three_comps') {
-      return DISPUTE_COMP_CATEGORIES.every((category) => disputeDocuments.some((document) => document.category === category))
-        ? null
-        : 'Upload all three comparable sales.';
+    if (disputeEvidenceType === 'sold_comps') {
+      return DISPUTE_COMP_CATEGORIES.every(hasDocument) ? null : 'Upload all four sold comparables.';
     }
-    return 'Choose three comparable sales or a certified appraisal.';
+    if (disputeEvidenceType === 'other_documents') {
+      return hasDocument('other_1') ? null : 'Upload at least one supporting document.';
+    }
+    return 'Choose an appraisal, four sold comparables, or other documents.';
+  };
+
+  const renderDisputeUpload = (category: string, label: string, required: boolean) => {
+    const uploaded = disputeDocuments.find((document) => document.category === category);
+    return <View key={category} style={styles.proofCard}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.label}>{label}</Text>
+        {uploaded ? <Text style={styles.proofUploaded}>✓ {uploaded.name}</Text> : <Text style={styles.private}>{required ? 'Required' : 'Optional'}</Text>}
+      </View>
+      <Pressable disabled={disputeUploading === category} style={styles.proofButton} onPress={() => addDisputeDocument(category)}>
+        <Text style={styles.proofButtonText}>{disputeUploading === category ? 'Uploading…' : uploaded ? 'Replace' : 'Upload'}</Text>
+      </Pressable>
+    </View>;
   };
 
   const title = ['Choose the asset class', 'Choose the property / business type', 'Where is the opportunity?', 'Tell us the financials', 'Tell us about the asset', 'Add photos and documents', 'Describe the opportunity', 'Review your listing'][step - 1];
@@ -452,7 +468,7 @@ export default function ListOpportunityScreen() {
     <View style={styles.header}><Pressable onPress={back} hitSlop={12} style={styles.backButton}><Text style={styles.back}>‹</Text></Pressable><Text style={styles.progress}>{step} of 8</Text><Text style={styles.saved}>{saving ? 'Saving…' : 'Draft saved'}</Text></View>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.hero}>{title}</Text>
-      <Text style={styles.sub}>{step === 1 ? 'Questions adapt to the opportunity you select.' : step === 4 ? 'VaultKey calculates value independently. Sellers cannot enter or change it.' : 'Complete the information buyers need to evaluate this opportunity.'}</Text>
+      <Text style={styles.sub}>{step === 1 ? 'Questions adapt to the opportunity you select.' : step === 4 ? 'The estimated value comes from independent property data. If you disagree with it, you can dispute it with evidence.' : 'Complete the information buyers need to evaluate this opportunity.'}</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
 
       {step === 1 && <View style={styles.stack}>{assets.map((a) => <Choice key={a.name} label={a.name} note={a.note} selected={asset === a.name} onPress={() => {
@@ -470,7 +486,7 @@ export default function ListOpportunityScreen() {
             valuationDisputed: false,
             disputeEvidenceType: '',
             disputeDocuments: '',
-            disputeNote: '',
+            disputeNote: '', disputeClaimedValue: '',
           }));
         }} />)}</View>}
       {step === 2 && <View style={styles.grid}>{types[asset].map((t) => <Pressable key={t} onPress={() => set('type', t)} style={[styles.tile, draft.type === t && styles.selected]}><Text style={styles.tileText}>{t}</Text></Pressable>)}</View>}
@@ -486,9 +502,9 @@ export default function ListOpportunityScreen() {
       </View>}
       {step === 4 && <View style={styles.stack}>
         <View style={styles.lockedField}>
-          <Text style={styles.label}>VaultKey Estimated Market Value</Text>
+          <Text style={styles.label}>{asset === 'Residential' ? 'Estimated value (Zillow Zestimate)' : 'Estimated value'}</Text>
           <Text style={styles.lockedValue}>{marketValue > 0 ? money(marketValue) : (asset === 'Residential' ? residentialValueUnavailableMessage : 'Not available for this property')}</Text>
-          {marketValue > 0 ? <Text style={styles.hint}>Based on independent property data from {asset === 'Residential' ? 'Zillow' : 'LightBox'}.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>This provisional value must be supported by your uploaded documents and verified by VaultKey staff.</Text> : null}
+          {marketValue > 0 ? <Text style={styles.hint}>Based on independent property data from {asset === 'Residential' ? 'Zillow' : 'LightBox'}. This is an estimate, not an appraisal.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>This provisional value must be supported by your uploaded documents and verified by VaultKey staff.</Text> : null}
           {avmLow > 0 && avmHigh > 0 ? <Text style={styles.hint}>Estimated range: {money(avmLow)}–{money(avmHigh)}</Text> : null}
           {marketValue > 0 ? <Pressable onPress={toggleDispute} hitSlop={6} style={styles.disputeToggle}>
             <Text style={styles.disputeToggleText}>{draft.valuationDisputed ? '‹ Back to pricing tiers' : "Don't agree with this value?"}</Text>
@@ -497,36 +513,22 @@ export default function ListOpportunityScreen() {
 
         {marketValue > 0 && draft.valuationDisputed ? <View style={styles.stack}>
           <Text style={styles.section}>Dispute this value</Text>
-          <Text style={styles.hint}>Submit either three independent comparable sales or one certified appraisal. VaultKey staff will review your evidence before this listing is priced or published — it will not use the automatic pricing tiers.</Text>
+          <Text style={styles.hint}>Tell us the value you believe is correct and give us evidence: an appraisal, four sold comparables in the area, or any other documents that support your value. VaultKey will review your evidence before this listing is priced or published — it will not use the automatic pricing tiers.</Text>
 
-          <Choice label="Three comparable sales" note="Upload three independent comps" selected={disputeEvidenceType === 'three_comps'} onPress={() => set('disputeEvidenceType', 'three_comps')} />
-          <Choice label="Certified appraisal" note="Upload one certified appraisal" selected={disputeEvidenceType === 'certified_appraisal'} onPress={() => set('disputeEvidenceType', 'certified_appraisal')} />
+          <Field label="Value you believe is correct *" value={draft.disputeClaimedValue} placeholder="$650,000" onChange={(v) => set('disputeClaimedValue', v)} />
 
-          {disputeEvidenceType === 'three_comps' ? <View style={styles.stack}>
-            {DISPUTE_COMP_CATEGORIES.map((category, index) => {
-              const uploaded = disputeDocuments.find((document) => document.category === category);
-              return <View key={category} style={styles.proofCard}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Comparable sale {index + 1} *</Text>
-                  {uploaded ? <Text style={styles.proofUploaded}>✓ {uploaded.name}</Text> : <Text style={styles.private}>Required</Text>}
-                </View>
-                <Pressable disabled={disputeUploading === category} style={styles.proofButton} onPress={() => addDisputeDocument(category)}>
-                  <Text style={styles.proofButtonText}>{disputeUploading === category ? 'Uploading…' : uploaded ? 'Replace' : 'Upload'}</Text>
-                </Pressable>
-              </View>;
-            })}
+          <Choice label="Appraisal" note="Upload your appraisal" selected={disputeEvidenceType === 'appraisal'} onPress={() => set('disputeEvidenceType', 'appraisal')} />
+          <Choice label="Four sold comparables" note="Four recently sold properties near yours" selected={disputeEvidenceType === 'sold_comps'} onPress={() => set('disputeEvidenceType', 'sold_comps')} />
+          <Choice label="Other documents" note="Anything else that supports your value" selected={disputeEvidenceType === 'other_documents'} onPress={() => set('disputeEvidenceType', 'other_documents')} />
+
+          {disputeEvidenceType === 'appraisal' ? renderDisputeUpload('certified_appraisal', 'Appraisal *', true) : null}
+
+          {disputeEvidenceType === 'sold_comps' ? <View style={styles.stack}>
+            {DISPUTE_COMP_CATEGORIES.map((category, index) => renderDisputeUpload(category, `Sold comparable ${index + 1} *`, true))}
           </View> : null}
 
-          {disputeEvidenceType === 'certified_appraisal' ? <View style={styles.proofCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Certified appraisal *</Text>
-              {disputeDocuments.find((document) => document.category === 'certified_appraisal')
-                ? <Text style={styles.proofUploaded}>✓ {disputeDocuments.find((document) => document.category === 'certified_appraisal')!.name}</Text>
-                : <Text style={styles.private}>Required</Text>}
-            </View>
-            <Pressable disabled={disputeUploading === 'certified_appraisal'} style={styles.proofButton} onPress={() => addDisputeDocument('certified_appraisal')}>
-              <Text style={styles.proofButtonText}>{disputeUploading === 'certified_appraisal' ? 'Uploading…' : disputeDocuments.find((document) => document.category === 'certified_appraisal') ? 'Replace' : 'Upload'}</Text>
-            </Pressable>
+          {disputeEvidenceType === 'other_documents' ? <View style={styles.stack}>
+            {DISPUTE_OTHER_CATEGORIES.map((category, index) => renderDisputeUpload(category, index === 0 ? 'Supporting document *' : `Supporting document ${index + 1} (optional)`, index === 0))}
           </View> : null}
 
           <Field multiline label="Note to reviewers (optional)" value={draft.disputeNote} placeholder="Explain why you believe the independent value is inaccurate." onChange={(v) => set('disputeNote', v)} />
@@ -615,7 +617,7 @@ export default function ListOpportunityScreen() {
               </Pressable>
             </View>;
           })}
-        </> : <View style={styles.document}><Text style={styles.label}>Residential valuation</Text><Text style={styles.private}>Verified through Zillow</Text></View>}
+        </> : <View style={styles.document}><Text style={styles.label}>Residential valuation</Text><Text style={styles.private}>Estimated value from Zillow</Text></View>}
       </View>}
       {step === 7 && <View style={styles.stack}>
         <Field multiline label="Deal description" value={draft.description} placeholder="Describe the opportunity, condition, strengths, risks, and value-add potential." onChange={(v) => set('description', v)} />
