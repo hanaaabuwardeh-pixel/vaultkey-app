@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { colors, radius } from '@/lib/theme';
@@ -7,6 +7,7 @@ import { getPropertyData, searchAddresses, type AddressSuggestion } from '@/lib/
 import { saveListingDraft, submitListing } from '@/lib/listings';
 import { TIER_LABELS, centsToDollarString, discountPercentOf, dollarsToCents, tierPriceCents } from '@/lib/pricing';
 import { uploadProofDocument, type ProofDocument } from '@/lib/proofs';
+import { MAX_PHOTOS, MIN_PHOTOS, photoUrl, removeListingPhoto, uploadListingPhotos, type ListingPhoto } from '@/lib/photos';
 import { PROOF_REQUIREMENTS, sellerValuation } from '@/lib/valuation';
 
 type Asset = 'Residential' | 'Multifamily' | 'Commercial' | 'Land' | 'Business';
@@ -106,6 +107,7 @@ export default function ListOpportunityScreen() {
   const [tierMenuOpen, setTierMenuOpen] = useState(false);
   const [proofUploading, setProofUploading] = useState('');
   const [disputeUploading, setDisputeUploading] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
   const set = (key: string, value: string | boolean) => setDraft((d) => ({ ...d, [key]: value }));
   const adaptiveFields = useMemo(() => fields[asset], [asset]);
   const proofRequirements = PROOF_REQUIREMENTS[asset];
@@ -123,7 +125,37 @@ export default function ListOpportunityScreen() {
       return [];
     }
   }, [draft.disputeDocuments]);
+  const photos = useMemo<ListingPhoto[]>(() => {
+    try {
+      return draft.photos ? JSON.parse(String(draft.photos)) : [];
+    } catch {
+      return [];
+    }
+  }, [draft.photos]);
   const disputeEvidenceType = String(draft.disputeEvidenceType || '');
+
+  const addPhotos = async () => {
+    setError('');
+    setPhotoUploading(true);
+    try {
+      let ref = draftId;
+      if (!ref) {
+        ref = await saveListingDraft(null, draft, step);
+        setDraftId(ref);
+      }
+      const added = await uploadListingPhotos(ref, photos.length);
+      if (added.length) set('photos', JSON.stringify([...photos, ...added]));
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'Photo upload failed.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  const removePhoto = (path: string) => {
+    set('photos', JSON.stringify(photos.filter((item) => item.path !== path)));
+    removeListingPhoto(path).catch(() => {});
+  };
 
   const addProof = async (category: string) => {
     setError('');
@@ -219,6 +251,10 @@ export default function ListOpportunityScreen() {
     const missing = (requiredForStep[step] || []).filter((key) => !String(draft[key] || '').trim());
     if (missing.length) {
       setError('Complete all required information before continuing.');
+      return;
+    }
+    if (step === 6 && photos.length < MIN_PHOTOS) {
+      setError(`Add at least ${MIN_PHOTOS} photos before continuing.`);
       return;
     }
     if (step === 6) {
@@ -610,7 +646,17 @@ export default function ListOpportunityScreen() {
             : undefined}
       />)}{(asset === 'Multifamily' || asset === 'Commercial') && calculatedCapRate > 0 ? <View style={styles.valuation}><Text style={styles.valueBig}>Cap rate at asking price: {calculatedCapRate.toFixed(2)}%</Text><Text style={styles.hint}>Calculated automatically from annual NOI ÷ asking price. Market value is verified separately against the uploaded documents.</Text></View> : asset !== 'Residential' && provisionalValue > 0 ? <View style={styles.valuation}><Text style={styles.valueBig}>Provisional value: {money(provisionalValue)}</Text><Text style={styles.hint}>Pending staff verification against the required proof documents.</Text></View> : null}</View>}
       {step === 6 && <View style={styles.stack}>
-        <View style={styles.upload}><Text style={styles.uploadTitle}>＋ Add photos or video</Text><Text style={styles.hint}>Add at least 5 clear photos. First photo becomes the cover.</Text></View>
+        <Pressable disabled={photoUploading || photos.length >= MAX_PHOTOS} style={[styles.upload, photoUploading && styles.disabled]} onPress={addPhotos}>
+          <Text style={styles.uploadTitle}>{photoUploading ? 'Uploading photos…' : '＋ Add photos'}</Text>
+          <Text style={styles.hint}>{photos.length} of {MIN_PHOTOS} required · up to {MAX_PHOTOS}. The first photo becomes the cover.</Text>
+        </Pressable>
+        {photos.length > 0 ? <View style={styles.grid}>
+          {photos.map((photo, index) => <View key={photo.path} style={styles.photoTile}>
+            <Image source={{ uri: photoUrl(photo.path) }} style={styles.photoImage} />
+            {index === 0 ? <Text style={styles.photoCover}>Cover</Text> : null}
+            <Pressable hitSlop={8} style={styles.photoRemove} onPress={() => removePhoto(photo.path)}><Text style={styles.photoRemoveText}>×</Text></Pressable>
+          </View>)}
+        </View> : null}
         {proofRequirements.length > 0 ? <>
           <Text style={styles.section}>Required financial proof</Text>
           <Text style={styles.hint}>These files stay private. VaultKey reviewers use them to verify every seller-entered valuation number before publication.</Text>
@@ -636,8 +682,8 @@ export default function ListOpportunityScreen() {
         <Text style={styles.section}>Preferred contact</Text><View style={styles.grid}>{['Vault Key messages', 'Phone after approval', 'Email after approval'].map((x) => <Pressable key={x} onPress={() => set('contact', x)} style={[styles.tile, draft.contact === x && styles.selected]}><Text style={styles.tileText}>{x}</Text></Pressable>)}</View>
       </View>}
       {step === 8 && <View style={styles.stack}>
-        <View style={styles.preview}><View style={styles.previewImage}><Text style={styles.previewImageText}>PHOTO</Text></View><Text style={styles.assetTitle}>{draft.city || 'Location'}, {draft.state || 'State'}</Text><Text style={styles.price}>{draft.askingPrice || 'Asking price'}</Text><Text style={styles.good}>{asset} · {String(draft.type)}</Text></View>
-        {[['Property', asset + ' · ' + draft.type], ['Location', draft.hideAddress ? 'City visible · address private' : draft.address], ['Financials', draft.valuationDisputed ? `${draft.askingPrice || 'Required'} · value disputed, pending review` : (draft.askingPrice || 'Required')], ['Asset details', adaptiveFields.map(f => draft[f.key]).filter(Boolean).join(' · ') || 'Required'], ['Media', 'Photos and documents'], ['Access', 'Controlled approval']].map(([a,b]) => <View key={String(a)} style={styles.reviewRow}><Text style={styles.label}>{a}</Text><Text numberOfLines={2} style={styles.reviewValue}>{String(b)}</Text></View>)}
+        <View style={styles.preview}>{photos[0] ? <Image source={{ uri: photoUrl(photos[0].path) }} style={styles.previewImage} /> : <View style={styles.previewImage}><Text style={styles.previewImageText}>PHOTO</Text></View>}<Text style={styles.assetTitle}>{draft.city || 'Location'}, {draft.state || 'State'}</Text><Text style={styles.price}>{draft.askingPrice || 'Asking price'}</Text><Text style={styles.good}>{asset} · {String(draft.type)}</Text></View>
+        {[['Property', asset + ' · ' + draft.type], ['Location', draft.hideAddress ? 'City visible · address private' : draft.address], ['Financials', draft.valuationDisputed ? `${draft.askingPrice || 'Required'} · value disputed, pending review` : (draft.askingPrice || 'Required')], ['Asset details', adaptiveFields.map(f => draft[f.key]).filter(Boolean).join(' · ') || 'Required'], ['Media', `${photos.length} photos · documents`], ['Access', 'Controlled approval']].map(([a,b]) => <View key={String(a)} style={styles.reviewRow}><Text style={styles.label}>{a}</Text><Text numberOfLines={2} style={styles.reviewValue}>{String(b)}</Text></View>)}
         <Text style={styles.notice}>What you enter becomes what qualified buyers see in Discover. Independent value is published only after review.</Text>
       </View>}
     </ScrollView>
@@ -665,5 +711,6 @@ const styles = StyleSheet.create({
   dropdownField:{minHeight:58,borderWidth:1,borderColor:colors.border,borderRadius:radius.md,padding:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',backgroundColor:colors.white},dropdownValue:{fontSize:16,fontWeight:'800',color:colors.ink},dropdownArrow:{fontSize:18,color:colors.emerald,marginLeft:10},
   modalOverlay:{flex:1,backgroundColor:'rgba(20,24,22,0.45)',justifyContent:'flex-end'},modalSheet:{backgroundColor:colors.ivory,borderTopLeftRadius:radius.lg ?? 20,borderTopRightRadius:radius.lg ?? 20,padding:20,gap:10},modalTitle:{fontSize:16,fontWeight:'800',color:colors.ink,marginBottom:4},
   modalOption:{minHeight:66,borderWidth:1,borderColor:colors.border,borderRadius:radius.md,padding:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',backgroundColor:colors.white},modalOptionSelected:{borderColor:colors.emerald,backgroundColor:'#EAF4F0'},modalOptionText:{fontSize:15,fontWeight:'800',color:colors.ink},modalOptionNote:{fontSize:11,color:colors.muted,marginTop:2},
-  modalCancel:{minHeight:48,alignItems:'center',justifyContent:'center',marginTop:4},modalCancelText:{color:colors.emerald,fontWeight:'800'}
+  modalCancel:{minHeight:48,alignItems:'center',justifyContent:'center',marginTop:4},modalCancelText:{color:colors.emerald,fontWeight:'800'},
+  photoTile:{width:'31%',aspectRatio:1,borderRadius:radius.sm,overflow:'hidden',backgroundColor:'#F1EEE7'},photoImage:{width:'100%',height:'100%'},photoCover:{position:'absolute',left:6,bottom:6,backgroundColor:colors.emerald,color:colors.white,fontSize:10,fontWeight:'800',paddingHorizontal:6,paddingVertical:2,borderRadius:6,overflow:'hidden'},photoRemove:{position:'absolute',top:4,right:4,width:22,height:22,borderRadius:11,backgroundColor:'rgba(0,0,0,0.6)',alignItems:'center',justifyContent:'center'},photoRemoveText:{color:'#fff',fontSize:15,lineHeight:18,fontWeight:'800'}
 });
