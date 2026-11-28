@@ -96,6 +96,7 @@ export const submitListing = async (
     disputeEvidenceType: String(payload.disputeEvidenceType ?? ''),
     disputeDocuments: parseJsonArray(payload.disputeDocuments),
     disputeNote: String(payload.disputeNote ?? ''),
+    disputeClaimedValue: String(payload.disputeClaimedValue ?? ''),
     assetDetails: payload,
   });
 
