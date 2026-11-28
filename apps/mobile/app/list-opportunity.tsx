@@ -237,7 +237,7 @@ export default function ListOpportunityScreen() {
           setError(disputeError);
           return;
         }
-      } else if (asset === 'Residential') {
+      } else {
         const pricingError = pricingTierError();
         if (pricingError) {
           setError(pricingError);
@@ -299,6 +299,16 @@ export default function ListOpportunityScreen() {
         baths: String(verifiedBaths),
         livingArea: String(verifiedLivingArea),
         yearBuilt: String(verifiedYearBuilt),
+        ...(asset === 'Land' ? {
+          acres: lightbox?.acres ? String(lightbox.acres) : String(current.acres ?? ''),
+          zoning: lightbox?.zoning ?? String(current.zoning ?? ''),
+        } : {}),
+        ...(asset === 'Commercial' ? {
+          buildingArea: lightbox?.buildingArea ? String(lightbox.buildingArea) : String(current.buildingArea ?? ''),
+        } : {}),
+        ...(asset === 'Multifamily' ? {
+          units: lightbox?.units ? String(lightbox.units) : String(current.units ?? ''),
+        } : {}),
         marketValue: asset === 'Residential' ? String(zillapi?.value ?? '') : String(lightbox?.value ?? ''),
         avmLow: '',
         avmHigh: '',
@@ -502,9 +512,9 @@ export default function ListOpportunityScreen() {
       </View>}
       {step === 4 && <View style={styles.stack}>
         <View style={styles.lockedField}>
-          <Text style={styles.label}>{asset === 'Residential' ? 'Estimated value (Zillow Zestimate)' : 'Estimated value'}</Text>
+          <Text style={styles.label}>{asset === 'Residential' ? 'Estimated value (Zillow Zestimate)' : 'County assessed value (estimate)'}</Text>
           <Text style={styles.lockedValue}>{marketValue > 0 ? money(marketValue) : (asset === 'Residential' ? residentialValueUnavailableMessage : 'Not available for this property')}</Text>
-          {marketValue > 0 ? <Text style={styles.hint}>Based on independent property data from {asset === 'Residential' ? 'Zillow' : 'LightBox'}. This is an estimate, not an appraisal.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>This provisional value must be supported by your uploaded documents and verified by VaultKey staff.</Text> : null}
+          {marketValue > 0 ? <Text style={styles.hint}>{asset === 'Residential' ? 'Based on independent property data from Zillow.' : 'Based on county assessor records, which often differ from the real market value.'} This is an estimate, not an appraisal.</Text> : asset !== 'Residential' ? <Text style={styles.hint}>We could not find a county value for this property. Your documents will support the value, and your listing will be reviewed before it is published.</Text> : null}
           {avmLow > 0 && avmHigh > 0 ? <Text style={styles.hint}>Estimated range: {money(avmLow)}–{money(avmHigh)}</Text> : null}
           {marketValue > 0 ? <Pressable onPress={toggleDispute} hitSlop={6} style={styles.disputeToggle}>
             <Text style={styles.disputeToggleText}>{draft.valuationDisputed ? '‹ Back to pricing tiers' : "Don't agree with this value?"}</Text>
